@@ -1,0 +1,28 @@
+.admin-layout {
+  display: flex;
+}
+
+.admin-nav {
+  width: 200px;
+  background: #f4f4f4;
+  padding: 20px;
+}
+
+.admin-nav ul {
+  list-style: none;
+  padding: 0;
+}
+
+.admin-nav ul li {
+  margin-bottom: 10px;
+}
+
+.admin-nav ul li a {
+  text-decoration: none;
+  color: #333;
+}
+
+.admin-content {
+  flex-grow: 1;
+  padding: 20px;
+}
