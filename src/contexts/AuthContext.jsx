@@ -1,108 +1,42 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { authService } from '../services/authService';
+import React, { useContext, useState, useEffect } from 'react';
 
-const AuthContext = createContext();
+const AuthContext = React.createContext();
 
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
-};
+export function useAuth() {
+  return useContext(AuthContext);
+}
 
-export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
+export function AuthProvider({ children }) {
+  const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // This is a mock login function. In a real app, you'd integrate with a backend.
+  function login(email, password) {
+    // In a real app, you would have user objects with more details.
+    setCurrentUser({ email });
+    return Promise.resolve();
+  }
+
+  function logout() {
+    setCurrentUser(null);
+    return Promise.resolve();
+  }
+
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      // Verify token and get user info
-      authService.verifyToken()
-        .then(userData => {
-          setUser(userData);
-        })
-        .catch(() => {
-          localStorage.removeItem('token');
-        })
-        .finally(() => {
-          setLoading(false);
-        });
-    } else {
-      setLoading(false);
-    }
+    // On component mount, we check if there's a user session.
+    // For this example, we'll just set loading to false.
+    setLoading(false);
   }, []);
 
-  const login = async (credentials) => {
-    try {
-      const response = await authService.login(credentials);
-      const { token, user: userData } = response;
-
-      localStorage.setItem('token', token);
-      setUser(userData);
-
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error.response?.data?.message || 'Login failed'
-      };
-    }
-  };
-
-  const register = async (userData) => {
-    try {
-      const response = await authService.register(userData);
-      const { token, user: newUser } = response;
-
-      localStorage.setItem('token', token);
-      setUser(newUser);
-
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error.response?.data?.message || 'Registration failed'
-      };
-    }
-  };
-
-  const logout = () => {
-    localStorage.removeItem('token');
-    setUser(null);
-  };
-
-  const hasRole = (requiredRole) => {
-    if (!user) return false;
-
-    const roleHierarchy = {
-      'employee': 1,
-      'manager': 2,
-      'admin': 3
-    };
-
-    const userLevel = roleHierarchy[user.role] || 0;
-    const requiredLevel = roleHierarchy[requiredRole] || 0;
-
-    return userLevel >= requiredLevel;
-  };
-
   const value = {
-    user,
+    currentUser,
     login,
-    register,
-    logout,
-    hasRole,
-    loading,
-    isAuthenticated: !!user,
-    isAdmin: hasRole('admin'),
-    isManager: hasRole('manager')
+    logout
   };
 
   return (
     <AuthContext.Provider value={value}>
-      {children}
+      {!loading && children}
     </AuthContext.Provider>
   );
-};
+}

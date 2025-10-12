@@ -15,6 +15,7 @@ import ContactPage from './pages/public/ContactPage';
 import OrderOnlinePage from './pages/public/OrderOnlinePage';
 import CheckoutPage from './pages/public/CheckoutPage';
 import OrderConfirmationPage from './pages/public/OrderConfirmationPage';
+import ProfilePage from './pages/public/ProfilePage';
 
 // Admin/Management Pages
 import Login from './pages/admin/Login';
@@ -86,6 +87,11 @@ function App() {
                   <Route path="/order-confirmation" element={
                     <PublicLayout>
                       <OrderConfirmationPage />
+                    </PublicLayout>
+                  } />
+                  <Route path="/profile" element={
+                    <PublicLayout>
+                      <ProfilePage />
                     </PublicLayout>
                   } />
 
