@@ -306,3 +306,71 @@ INSERT OR IGNORE INTO system_config (config_key, config_value, config_type, desc
 ('ccp_monitoring_required', 'true', 'boolean', 'Whether CCP monitoring is mandatory', 'haccp'),
 ('auto_corrective_actions', 'true', 'boolean', 'Automatically create corrective action records for violations', 'compliance'),
 ('notification_retention_days', '90', 'integer', 'Days to retain notification records', 'notifications');
+
+-- Marketing Campaigns
+CREATE TABLE IF NOT EXISTS marketing_campaigns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name VARCHAR(100) NOT NULL,
+    subject VARCHAR(255) NOT NULL,
+    body TEXT NOT NULL,
+    customer_list_id INTEGER,
+    template_id INTEGER,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (customer_list_id) REFERENCES customer_lists(id),
+    FOREIGN KEY (template_id) REFERENCES email_templates(id)
+);
+
+-- Customer Lists
+CREATE TABLE IF NOT EXISTS customer_lists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name VARCHAR(100) NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Customer List Members (Join Table)
+CREATE TABLE IF NOT EXISTS customer_list_members (
+    customer_list_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    PRIMARY KEY (customer_list_id, user_id),
+    FOREIGN KEY (customer_list_id) REFERENCES customer_lists(id),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+-- Email Templates
+CREATE TABLE IF NOT EXISTS email_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name VARCHAR(100) NOT NULL,
+    subject VARCHAR(255) NOT NULL,
+    body TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Loyalty Points
+-- Loyalty Customers
+CREATE TABLE IF NOT EXISTS loyalty_customers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER UNIQUE,
+    phone_number VARCHAR(20) UNIQUE,
+    email VARCHAR(100) UNIQUE,
+    points_balance INTEGER NOT NULL DEFAULT 0,
+    current_tier VARCHAR(20) NOT NULL DEFAULT 'Apprentice',
+    total_spent DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+-- Loyalty Transactions
+CREATE TABLE IF NOT EXISTS loyalty_transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    customer_id INTEGER NOT NULL,
+    transaction_type VARCHAR(20) NOT NULL, -- 'earn', 'redeem'
+    points_changed INTEGER NOT NULL,
+    transaction_amount DECIMAL(10, 2),
+    notes TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (customer_id) REFERENCES loyalty_customers(id)
+);
