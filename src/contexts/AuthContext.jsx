@@ -1,4 +1,5 @@
 import React, { useContext, useState, useEffect } from 'react';
+import { authService } from '../services/authService';
 
 const AuthContext = React.createContext();
 
@@ -10,28 +11,35 @@ export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // This is a mock login function. In a real app, you'd integrate with a backend.
-  function login(email, password) {
-    // In a real app, you would have user objects with more details.
-    setCurrentUser({ email });
-    return Promise.resolve();
+  async function login(email, password) {
+    const data = await authService.login({ email, password });
+    setCurrentUser(data.user);
+    localStorage.setItem('token', data.token);
   }
 
   function logout() {
     setCurrentUser(null);
-    return Promise.resolve();
+    localStorage.removeItem('token');
   }
 
   useEffect(() => {
-    // On component mount, we check if there's a user session.
-    // For this example, we'll just set loading to false.
-    setLoading(false);
+    const verifyUser = async () => {
+      try {
+        const user = await authService.verifyToken();
+        setCurrentUser(user);
+      } catch (error) {
+        setCurrentUser(null);
+      } finally {
+        setLoading(false);
+      }
+    };
+    verifyUser();
   }, []);
 
   const value = {
     currentUser,
     login,
-    logout
+    logout,
   };
 
   return (

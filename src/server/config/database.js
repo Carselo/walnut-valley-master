@@ -1,21 +1,27 @@
-import pkg from 'pg';
-const { Pool } = pkg;
-import dotenv from 'dotenv';
+import { Sequelize, DataTypes } from 'sequelize';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import bcrypt from 'bcryptjs';
 
-dotenv.config();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const sequelize = new Sequelize({
+  dialect: 'sqlite',
+  storage: path.join(__dirname, '../../../database.sqlite'),
+  logging: false,
+});
 
 class Database {
   constructor() {
-    this.pool = new Pool({
-      connectionString: process.env.DATABASE_URL,
-      ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
-    });
+    this.sequelize = sequelize;
+    this.models = {};
   }
 
   async connect() {
     try {
-      await this.pool.connect();
-      console.log('Connected to PostgreSQL database');
+      await this.sequelize.authenticate();
+      console.log('Connected to SQLite database');
     } catch (err) {
       console.error('Error connecting to database:', err);
       throw err;
@@ -24,7 +30,7 @@ class Database {
 
   async close() {
     try {
-      await this.pool.end();
+      await this.sequelize.close();
       console.log('Database connection closed');
     } catch (err) {
       console.error('Error closing database:', err);
@@ -32,235 +38,10 @@ class Database {
     }
   }
 
-  async query(text, params) {
-    try {
-      const result = await this.pool.query(text, params);
-      return result;
-    } catch (err) {
-      console.error('Database query error:', err);
-      throw err;
-    }
-  }
-
-  async run(text, params) {
-    return this.query(text, params);
-  }
-
-  async get(text, params) {
-    const result = await this.query(text, params);
-    return result.rows[0];
-  }
-
-  async all(text, params) {
-    const result = await this.query(text, params);
-    return result.rows;
-  }
-
   async initializeTables() {
     try {
-      // Users table
-      await this.run(`
-        CREATE TABLE IF NOT EXISTS users (
-          id SERIAL PRIMARY KEY,
-          username VARCHAR(255) UNIQUE NOT NULL,
-          email VARCHAR(255) UNIQUE NOT NULL,
-          password_hash VARCHAR(255) NOT NULL,
-          role VARCHAR(50) NOT NULL CHECK (role IN ('employee', 'manager', 'admin')),
-          first_name VARCHAR(255) NOT NULL,
-          last_name VARCHAR(255) NOT NULL,
-          location_id INTEGER,
-          is_active BOOLEAN DEFAULT true,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (location_id) REFERENCES locations (id)
-        )
-      `);
-
-      // Locations table
-      await this.run(`
-        CREATE TABLE IF NOT EXISTS locations (
-          id SERIAL PRIMARY KEY,
-          name VARCHAR(255) NOT NULL,
-          address TEXT NOT NULL,
-          city VARCHAR(255) NOT NULL,
-          state VARCHAR(50) NOT NULL,
-          zip_code VARCHAR(20) NOT NULL,
-          phone VARCHAR(20),
-          is_hub BOOLEAN DEFAULT false,
-          is_active BOOLEAN DEFAULT true,
-          ncr_location_id VARCHAR(255),
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-      `);
-
-      // Inventory items table
-      await this.run(`
-        CREATE TABLE IF NOT EXISTS inventory_items (
-          id SERIAL PRIMARY KEY,
-          sku VARCHAR(255) NOT NULL,
-          name VARCHAR(255) NOT NULL,
-          description TEXT,
-          category VARCHAR(255) NOT NULL,
-          unit_of_measure VARCHAR(50) NOT NULL,
-          cost_price DECIMAL(10, 2),
-          sell_price DECIMAL(10, 2),
-          location_id INTEGER NOT NULL,
-          quantity_on_hand DECIMAL(10, 3) DEFAULT 0,
-          quantity_allocated DECIMAL(10, 3) DEFAULT 0,
-          quantity_available DECIMAL(10, 3) GENERATED ALWAYS AS (quantity_on_hand - quantity_allocated) STORED,
-          reorder_point DECIMAL(10, 3) DEFAULT 0,
-          max_stock_level DECIMAL(10, 3),
-          expiration_date DATE,
-          lot_number VARCHAR(255),
-          ncr_item_id VARCHAR(255),
-          last_ncr_sync TIMESTAMP,
-          is_active BOOLEAN DEFAULT true,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (location_id) REFERENCES locations (id),
-          UNIQUE(sku, location_id)
-        )
-      `);
-
-      // Inventory transfers table
-      await this.run(`
-        CREATE TABLE IF NOT EXISTS inventory_transfers (
-          id SERIAL PRIMARY KEY,
-          transfer_number VARCHAR(255) UNIQUE NOT NULL,
-          from_location_id INTEGER NOT NULL,
-          to_location_id INTEGER NOT NULL,
-          status VARCHAR(50) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'in_transit', 'completed', 'cancelled')),
-          transfer_type VARCHAR(50) NOT NULL DEFAULT 'standard' CHECK (transfer_type IN ('standard', 'emergency', 'weekly_batch', 'monthly_batch')),
-          requested_by INTEGER NOT NULL,
-          approved_by INTEGER,
-          completed_by INTEGER,
-          request_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          approved_date TIMESTAMP,
-          shipped_date TIMESTAMP,
-          completed_date TIMESTAMP,
-          notes TEXT,
-          total_items INTEGER DEFAULT 0,
-          total_value DECIMAL(12, 2) DEFAULT 0,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (from_location_id) REFERENCES locations (id),
-          FOREIGN KEY (to_location_id) REFERENCES locations (id),
-          FOREIGN KEY (requested_by) REFERENCES users (id),
-          FOREIGN KEY (approved_by) REFERENCES users (id),
-          FOREIGN KEY (completed_by) REFERENCES users (id)
-        )
-      `);
-
-      // Transfer items table
-      await this.run(`
-        CREATE TABLE IF NOT EXISTS transfer_items (
-          id SERIAL PRIMARY KEY,
-          transfer_id INTEGER NOT NULL,
-          inventory_item_id INTEGER NOT NULL,
-          quantity_requested DECIMAL(10, 3) NOT NULL,
-          quantity_approved DECIMAL(10, 3),
-          quantity_shipped DECIMAL(10, 3),
-          quantity_received DECIMAL(10, 3),
-          unit_cost DECIMAL(10, 2),
-          notes TEXT,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (transfer_id) REFERENCES inventory_transfers (id) ON DELETE CASCADE,
-          FOREIGN KEY (inventory_item_id) REFERENCES inventory_items (id)
-        )
-      `);
-
-      // Customer orders table
-      await this.run(`
-        CREATE TABLE IF NOT EXISTS customer_orders (
-          id SERIAL PRIMARY KEY,
-          order_number VARCHAR(255) UNIQUE NOT NULL,
-          customer_name VARCHAR(255) NOT NULL,
-          customer_phone VARCHAR(20),
-          customer_email VARCHAR(255),
-          order_type VARCHAR(50) NOT NULL CHECK (order_type IN ('pickup', 'delivery')),
-          pickup_location_id INTEGER,
-          delivery_address TEXT,
-          status VARCHAR(50) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'ready', 'completed', 'cancelled')),
-          created_by INTEGER NOT NULL,
-          total_amount DECIMAL(12, 2) DEFAULT 0,
-          order_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          requested_date TIMESTAMP,
-          completed_date TIMESTAMP,
-          notes TEXT,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (pickup_location_id) REFERENCES locations (id),
-          FOREIGN KEY (created_by) REFERENCES users (id)
-        )
-      `);
-
-      // Order items table
-      await this.run(`
-        CREATE TABLE IF NOT EXISTS order_items (
-          id SERIAL PRIMARY KEY,
-          order_id INTEGER NOT NULL,
-          inventory_item_id INTEGER NOT NULL,
-          quantity DECIMAL(10, 3) NOT NULL,
-          unit_price DECIMAL(10, 2) NOT NULL,
-          total_price DECIMAL(12, 2) NOT NULL,
-          source_location_id INTEGER NOT NULL,
-          notes TEXT,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (order_id) REFERENCES customer_orders (id) ON DELETE CASCADE,
-          FOREIGN KEY (inventory_item_id) REFERENCES inventory_items (id),
-          FOREIGN KEY (source_location_id) REFERENCES locations (id)
-        )
-      `);
-
-      // Audit logs table
-      await this.run(`
-        CREATE TABLE IF NOT EXISTS audit_logs (
-          id SERIAL PRIMARY KEY,
-          table_name VARCHAR(255) NOT NULL,
-          record_id INTEGER NOT NULL,
-          action VARCHAR(50) NOT NULL CHECK (action IN ('CREATE', 'UPDATE', 'DELETE')),
-          old_values JSONB,
-          new_values JSONB,
-          user_id INTEGER,
-          ip_address VARCHAR(45),
-          user_agent TEXT,
-          timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (user_id) REFERENCES users (id)
-        )
-      `);
-
-      // NCR sync logs table
-      await this.run(`
-        CREATE TABLE IF NOT EXISTS ncr_sync_logs (
-          id SERIAL PRIMARY KEY,
-          sync_type VARCHAR(50) NOT NULL CHECK (sync_type IN ('FULL', 'INCREMENTAL', 'ITEM_UPDATE')),
-          location_id INTEGER,
-          status VARCHAR(50) NOT NULL CHECK (status IN ('SUCCESS', 'FAILED', 'PARTIAL')),
-          records_processed INTEGER DEFAULT 0,
-          records_updated INTEGER DEFAULT 0,
-          records_failed INTEGER DEFAULT 0,
-          error_message TEXT,
-          started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          completed_at TIMESTAMP,
-          user_id INTEGER,
-          FOREIGN KEY (location_id) REFERENCES locations (id),
-          FOREIGN KEY (user_id) REFERENCES users (id)
-        )
-      `);
-
-      // Create indexes for better performance
-      await this.run('CREATE INDEX IF NOT EXISTS idx_inventory_location ON inventory_items(location_id)');
-      await this.run('CREATE INDEX IF NOT EXISTS idx_inventory_sku ON inventory_items(sku)');
-      await this.run('CREATE INDEX IF NOT EXISTS idx_inventory_active ON inventory_items(is_active)');
-      await this.run('CREATE INDEX IF NOT EXISTS idx_transfers_status ON inventory_transfers(status)');
-      await this.run('CREATE INDEX IF NOT EXISTS idx_transfers_from_location ON inventory_transfers(from_location_id)');
-      await this.run('CREATE INDEX IF NOT EXISTS idx_transfers_to_location ON inventory_transfers(to_location_id)');
-      await this.run('CREATE INDEX IF NOT EXISTS idx_orders_status ON customer_orders(status)');
-      await this.run('CREATE INDEX IF NOT EXISTS idx_audit_table_record ON audit_logs(table_name, record_id)');
-      await this.run('CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_logs(timestamp)');
-
+      this.defineModels();
+      await this.sequelize.sync({ force: true });
       console.log('Database tables initialized successfully');
     } catch (error) {
       console.error('Error initializing database tables:', error);
@@ -268,30 +49,195 @@ class Database {
     }
   }
 
+  defineModels() {
+    this.models.User = this.sequelize.define('User', {
+      id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+      username: { type: DataTypes.STRING, unique: true, allowNull: false },
+      email: { type: DataTypes.STRING, unique: true, allowNull: false },
+      password_hash: { type: DataTypes.STRING, allowNull: false },
+      role: { type: DataTypes.STRING, allowNull: false, validate: { isIn: [['employee', 'manager', 'admin']] } },
+      first_name: { type: DataTypes.STRING, allowNull: false },
+      last_name: { type: DataTypes.STRING, allowNull: false },
+      location_id: { type: DataTypes.INTEGER, references: { model: 'Locations', key: 'id' } },
+      is_active: { type: DataTypes.BOOLEAN, defaultValue: true },
+    });
+
+    this.models.Location = this.sequelize.define('Location', {
+      id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+      name: { type: DataTypes.STRING, allowNull: false },
+      address: { type: DataTypes.TEXT, allowNull: false },
+      city: { type: DataTypes.STRING, allowNull: false },
+      state: { type: DataTypes.STRING, allowNull: false },
+      zip_code: { type: DataTypes.STRING, allowNull: false },
+      phone: { type: DataTypes.STRING },
+      is_hub: { type: DataTypes.BOOLEAN, defaultValue: false },
+      is_active: { type: DataTypes.BOOLEAN, defaultValue: true },
+      ncr_location_id: { type: DataTypes.STRING },
+    });
+
+    this.models.InventoryItem = this.sequelize.define('InventoryItem', {
+      id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+      sku: { type: DataTypes.STRING, allowNull: false },
+      name: { type: DataTypes.STRING, allowNull: false },
+      description: { type: DataTypes.TEXT },
+      category: { type: DataTypes.STRING, allowNull: false },
+      unit_of_measure: { type: DataTypes.STRING, allowNull: false },
+      cost_price: { type: DataTypes.DECIMAL(10, 2) },
+      sell_price: { type: DataTypes.DECIMAL(10, 2) },
+      location_id: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'Locations', key: 'id' } },
+      quantity_on_hand: { type: DataTypes.DECIMAL(10, 3), defaultValue: 0 },
+      quantity_allocated: { type: DataTypes.DECIMAL(10, 3), defaultValue: 0 },
+      reorder_point: { type: DataTypes.DECIMAL(10, 3), defaultValue: 0 },
+      max_stock_level: { type: DataTypes.DECIMAL(10, 3) },
+      expiration_date: { type: DataTypes.DATE },
+      lot_number: { type: DataTypes.STRING },
+      ncr_item_id: { type: DataTypes.STRING },
+      last_ncr_sync: { type: DataTypes.DATE },
+      is_active: { type: DataTypes.BOOLEAN, defaultValue: true },
+    });
+
+    this.models.InventoryTransfer = this.sequelize.define('InventoryTransfer', {
+      id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+      transfer_number: { type: DataTypes.STRING, unique: true, allowNull: false },
+      from_location_id: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'Locations', key: 'id' } },
+      to_location_id: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'Locations', key: 'id' } },
+      status: { type: DataTypes.STRING, allowNull: false, defaultValue: 'pending', validate: { isIn: [['pending', 'approved', 'in_transit', 'completed', 'cancelled']] } },
+      transfer_type: { type: DataTypes.STRING, allowNull: false, defaultValue: 'standard', validate: { isIn: [['standard', 'emergency', 'weekly_batch', 'monthly_batch']] } },
+      requested_by: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'Users', key: 'id' } },
+      approved_by: { type: DataTypes.INTEGER, references: { model: 'Users', key: 'id' } },
+      completed_by: { type: DataTypes.INTEGER, references: { model: 'Users', key: 'id' } },
+      request_date: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
+      approved_date: { type: DataTypes.DATE },
+      shipped_date: { type: DataTypes.DATE },
+      completed_date: { type: DataTypes.DATE },
+      notes: { type: DataTypes.TEXT },
+      total_items: { type: DataTypes.INTEGER, defaultValue: 0 },
+      total_value: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0 },
+    });
+
+    this.models.TransferItem = this.sequelize.define('TransferItem', {
+        id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        transfer_id: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'InventoryTransfers', key: 'id' } },
+        inventory_item_id: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'InventoryItems', key: 'id' } },
+        quantity_requested: { type: DataTypes.DECIMAL(10, 3), allowNull: false },
+        quantity_approved: { type: DataTypes.DECIMAL(10, 3) },
+        quantity_shipped: { type: DataTypes.DECIMAL(10, 3) },
+        quantity_received: { type: DataTypes.DECIMAL(10, 3) },
+        unit_cost: { type: DataTypes.DECIMAL(10, 2) },
+        notes: { type: DataTypes.TEXT },
+    });
+
+    this.models.CustomerOrder = this.sequelize.define('CustomerOrder', {
+        id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        order_number: { type: DataTypes.STRING, unique: true, allowNull: false },
+        customer_name: { type: DataTypes.STRING, allowNull: false },
+        customer_phone: { type: DataTypes.STRING },
+        customer_email: { type: DataTypes.STRING },
+        order_type: { type: DataTypes.STRING, allowNull: false, validate: { isIn: [['pickup', 'delivery']] } },
+        pickup_location_id: { type: DataTypes.INTEGER, references: { model: 'Locations', key: 'id' } },
+        delivery_address: { type: DataTypes.TEXT },
+        status: { type: DataTypes.STRING, allowNull: false, defaultValue: 'pending', validate: { isIn: [['pending', 'confirmed', 'ready', 'completed', 'cancelled']] } },
+        created_by: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'Users', key: 'id' } },
+        total_amount: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0 },
+        order_date: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
+        requested_date: { type: DataTypes.DATE },
+        completed_date: { type: DataTypes.DATE },
+        notes: { type: DataTypes.TEXT },
+    });
+
+    this.models.OrderItem = this.sequelize.define('OrderItem', {
+        id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        order_id: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'CustomerOrders', key: 'id' } },
+        inventory_item_id: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'InventoryItems', key: 'id' } },
+        quantity: { type: DataTypes.DECIMAL(10, 3), allowNull: false },
+        unit_price: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
+        total_price: { type: DataTypes.DECIMAL(12, 2), allowNull: false },
+        source_location_id: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'Locations', key: 'id' } },
+        notes: { type: DataTypes.TEXT },
+    });
+
+    this.models.AuditLog = this.sequelize.define('AuditLog', {
+        id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        table_name: { type: DataTypes.STRING, allowNull: false },
+        record_id: { type: DataTypes.INTEGER, allowNull: false },
+        action: { type: DataTypes.STRING, allowNull: false, validate: { isIn: [['CREATE', 'UPDATE', 'DELETE']] } },
+        old_values: { type: DataTypes.TEXT },
+        new_values: { type: DataTypes.TEXT },
+        user_id: { type: DataTypes.INTEGER, references: { model: 'Users', key: 'id' } },
+        ip_address: { type: DataTypes.STRING },
+        user_agent: { type: DataTypes.TEXT },
+    });
+
+    this.models.NcrSyncLog = this.sequelize.define('NcrSyncLog', {
+        id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        sync_type: { type: DataTypes.STRING, allowNull: false, validate: { isIn: [['FULL', 'INCREMENTAL', 'ITEM_UPDATE']] } },
+        location_id: { type: DataTypes.INTEGER, references: { model: 'Locations', key: 'id' } },
+        status: { type: DataTypes.STRING, allowNull: false, validate: { isIn: [['SUCCESS', 'FAILED', 'PARTIAL']] } },
+        records_processed: { type: DataTypes.INTEGER, defaultValue: 0 },
+        records_updated: { type: DataTypes.INTEGER, defaultValue: 0 },
+        records_failed: { type: DataTypes.INTEGER, defaultValue: 0 },
+        error_message: { type: DataTypes.TEXT },
+        started_at: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
+        completed_at: { type: DataTypes.DATE },
+        user_id: { type: DataTypes.INTEGER, references: { model: 'Users', key: 'id' } },
+    });
+  }
+
   async seedData() {
     try {
-      // Check if locations already exist
-      const existingLocations = await this.all('SELECT COUNT(*) as count FROM locations');
-      if (existingLocations[0].count > 0) {
+      const existingLocations = await this.models.Location.count();
+      if (existingLocations > 0) {
         console.log('Database already seeded');
         return;
       }
 
-      // Insert default locations
-      await this.run(`
-        INSERT INTO locations (name, address, city, state, zip_code, phone, is_hub, ncr_location_id)
-        VALUES
-        ('El Dorado Hub', '123 Main St', 'El Dorado', 'KS', '67042', '316-555-0001', true, 'EDH001'),
-        ('Winfield Store', '456 Central Ave', 'Winfield', 'KS', '67156', '316-555-0002', false, 'WNF002'),
-        ('Arkansas City Store', '789 State St', 'Arkansas City', 'KS', '67005', '316-555-0003', false, 'ARK003'),
-        ('Wichita Store', '321 Commerce Rd', 'Wichita', 'KS', '67201', '316-555-0004', false, 'WCH004')
-      `);
+      await this.models.Location.bulkCreate([
+        { name: 'El Dorado Hub', address: '123 Main St', city: 'El Dorado', state: 'KS', zip_code: '67042', phone: '316-555-0001', is_hub: true, ncr_location_id: 'EDH001' },
+        { name: 'Winfield Store', address: '456 Central Ave', city: 'Winfield', state: 'KS', zip_code: '67156', phone: '316-555-0002', is_hub: false, ncr_location_id: 'WNF002' },
+        { name: 'Arkansas City Store', address: '789 State St', city: 'Arkansas City', state: 'KS', zip_code: '67005', phone: '316-555-0003', is_hub: false, ncr_location_id: 'ARK003' },
+        { name: 'Wichita Store', address: '321 Commerce Rd', city: 'Wichita', state: 'KS', zip_code: '67201', phone: '316-555-0004', is_hub: false, ncr_location_id: 'WCH004' },
+      ]);
 
-      // Insert default admin user (password: admin123)
-      await this.run(`
-        INSERT INTO users (username, email, password_hash, role, first_name, last_name, location_id)
-        VALUES ('admin', 'admin@walnutvalley.com', '$2b$10$rOZ1UMXbkxQw5.ZrFDNd9eB8qJ2sVtL1P9QxGHCc8DQZ5K7M3N4P6', 'admin', 'System', 'Administrator', 1)
-      `);
+      const usersToCreate = [
+        { firstName: 'Matt', username: 'matt' },
+        { firstName: 'Megan', username: 'megan' },
+        { firstName: 'Bruce', username: 'bruce' },
+        { firstName: 'Jordan', username: 'jordan' },
+      ];
+
+      const password = '16Ribeyes';
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      for (const userData of usersToCreate) {
+        const { firstName, username } = userData;
+        const email = `${username}@walnutvalley.com`;
+
+        await this.models.User.findOrCreate({
+          where: { username },
+          defaults: {
+            email,
+            password_hash: hashedPassword,
+            role: 'employee',
+            first_name: firstName,
+            last_name: 'User',
+            location_id: 1, // Default to El Dorado Hub
+            is_active: true,
+          },
+        });
+      }
+
+      const adminPassword = await bcrypt.hash('admin123', 10);
+      await this.models.User.findOrCreate({
+        where: { username: 'admin' },
+        defaults: {
+          email: 'admin@walnutvalley.com',
+          password_hash: adminPassword,
+          role: 'admin',
+          first_name: 'System',
+          last_name: 'Administrator',
+          location_id: 1
+        },
+      });
 
       console.log('Database seeded successfully');
     } catch (error) {
