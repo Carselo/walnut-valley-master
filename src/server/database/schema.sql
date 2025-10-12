@@ -306,3 +306,54 @@ INSERT OR IGNORE INTO system_config (config_key, config_value, config_type, desc
 ('ccp_monitoring_required', 'true', 'boolean', 'Whether CCP monitoring is mandatory', 'haccp'),
 ('auto_corrective_actions', 'true', 'boolean', 'Automatically create corrective action records for violations', 'compliance'),
 ('notification_retention_days', '90', 'integer', 'Days to retain notification records', 'notifications');
+
+-- Marketing Campaigns
+CREATE TABLE IF NOT EXISTS marketing_campaigns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name VARCHAR(100) NOT NULL,
+    subject VARCHAR(255) NOT NULL,
+    body TEXT NOT NULL,
+    customer_list_id INTEGER,
+    template_id INTEGER,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (customer_list_id) REFERENCES customer_lists(id),
+    FOREIGN KEY (template_id) REFERENCES email_templates(id)
+);
+
+-- Customer Lists
+CREATE TABLE IF NOT EXISTS customer_lists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name VARCHAR(100) NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Customer List Members (Join Table)
+CREATE TABLE IF NOT EXISTS customer_list_members (
+    customer_list_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    PRIMARY KEY (customer_list_id, user_id),
+    FOREIGN KEY (customer_list_id) REFERENCES customer_lists(id),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+-- Email Templates
+CREATE TABLE IF NOT EXISTS email_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name VARCHAR(100) NOT NULL,
+    subject VARCHAR(255) NOT NULL,
+    body TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Loyalty Points
+CREATE TABLE IF NOT EXISTS loyalty_points (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    customer_id INTEGER NOT NULL,
+    points INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (customer_id) REFERENCES users(id)
+);

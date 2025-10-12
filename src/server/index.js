@@ -13,6 +13,7 @@ import ncrRoutes from './routes/ncr.js';
 import locationRoutes from './routes/locations.js';
 import userRoutes from './routes/users.js';
 import haccpRoutes from './routes/haccp.js';
+import marketingRoutes from './routes/marketing.js';
 
 // Import middleware
 import authMiddleware from './middleware/auth.js';
@@ -44,6 +45,7 @@ app.use('/api/transfers', authMiddleware, transferRoutes);
 app.use('/api/ncr', authMiddleware, ncrRoutes);
 app.use('/api/users', authMiddleware, userRoutes);
 app.use('/api/haccp', authMiddleware, haccpRoutes);
+app.use('/api/marketing', authMiddleware, marketingRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
