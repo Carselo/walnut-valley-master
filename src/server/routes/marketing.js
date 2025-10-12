@@ -3,7 +3,6 @@ import nodemailer from 'nodemailer';
 import { Campaign } from '../models/Campaign.js';
 import { CustomerList } from '../models/CustomerList.js';
 import { EmailTemplate } from '../models/EmailTemplate.js';
-import { Loyalty } from '../models/Loyalty.js';
 
 const router = express.Router();
 
@@ -253,43 +252,6 @@ router.delete('/email-templates/:id', async (req, res) => {
     res.status(204).send();
   } catch (error) {
     res.status(500).json({ message: 'Error deleting email template', error: error.message });
-  }
-});
-
-// --- Loyalty Program Routes ---
-
-// GET loyalty points for a customer
-router.get('/loyalty/:customerId', async (req, res) => {
-  try {
-    const loyalty = await Loyalty.findByCustomerId(req.params.customerId);
-    if (!loyalty) {
-      // If no loyalty record, return 0 points
-      return res.json({ customer_id: req.params.customerId, points: 0 });
-    }
-    res.json(loyalty);
-  } catch (error) {
-    res.status(500).json({ message: 'Error fetching loyalty points', error: error.message });
-  }
-});
-
-// POST to add loyalty points for a customer
-router.post('/loyalty/:customerId/add', async (req, res) => {
-  try {
-    const { points } = req.body;
-    if (!points || points <= 0) {
-      return res.status(400).json({ message: 'Invalid number of points' });
-    }
-
-    let loyalty = await Loyalty.findByCustomerId(req.params.customerId);
-    if (!loyalty) {
-      loyalty = await Loyalty.create({ customer_id: req.params.customerId, points });
-    } else {
-      loyalty = await loyalty.addPoints(points);
-    }
-
-    res.json(loyalty);
-  } catch (error) {
-    res.status(400).json({ message: 'Error adding loyalty points', error: error.message });
   }
 });
 

@@ -349,11 +349,28 @@ CREATE TABLE IF NOT EXISTS email_templates (
 );
 
 -- Loyalty Points
-CREATE TABLE IF NOT EXISTS loyalty_points (
+-- Loyalty Customers
+CREATE TABLE IF NOT EXISTS loyalty_customers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    customer_id INTEGER NOT NULL,
-    points INTEGER NOT NULL DEFAULT 0,
+    user_id INTEGER UNIQUE,
+    phone_number VARCHAR(20) UNIQUE,
+    email VARCHAR(100) UNIQUE,
+    points_balance INTEGER NOT NULL DEFAULT 0,
+    current_tier VARCHAR(20) NOT NULL DEFAULT 'Apprentice',
+    total_spent DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (customer_id) REFERENCES users(id)
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+-- Loyalty Transactions
+CREATE TABLE IF NOT EXISTS loyalty_transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    customer_id INTEGER NOT NULL,
+    transaction_type VARCHAR(20) NOT NULL, -- 'earn', 'redeem'
+    points_changed INTEGER NOT NULL,
+    transaction_amount DECIMAL(10, 2),
+    notes TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (customer_id) REFERENCES loyalty_customers(id)
 );
