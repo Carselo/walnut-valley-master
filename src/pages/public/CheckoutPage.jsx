@@ -831,8 +831,39 @@ const CheckoutPage = () => {
                 ))}
               </div>
 
+              {/* Promo Code & Loyalty Points */}
+              <div className="border-t pt-4">
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Promo Code
+                  </label>
+                  <div className="flex">
+                    <input
+                      type="text"
+                      placeholder="Enter code"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-l-md focus:ring-red-500 focus:border-red-500"
+                    />
+                    <button className="px-4 py-2 bg-gray-200 text-gray-700 rounded-r-md hover:bg-gray-300">
+                      Apply
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Loyalty Points
+                  </label>
+                  <div className="flex items-center justify-between bg-gray-50 p-3 rounded-md">
+                    <p className="text-sm">You have <span className="font-bold text-red-600">125</span> points available.</p>
+                    <button className="text-sm font-medium text-red-600 hover:text-red-800">
+                      Use Points
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               {/* Totals */}
-              <div className="border-t pt-4 space-y-2">
+              <div className="border-t pt-4 space-y-2 mt-6">
                 <div className="flex justify-between">
                   <span>Subtotal:</span>
                   <span>${subtotal.toFixed(2)}</span>
