@@ -10,7 +10,7 @@ import {
   CheckCircle,
   XCircle,
   Database,
-  Sync,
+  RefreshCw,
   BarChart3,
   Calendar,
   Activity
