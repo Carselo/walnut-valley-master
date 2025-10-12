@@ -1,10 +1,23 @@
 import express from 'express';
+import { body, validationResult } from 'express-validator';
 import database from '../config/database.js';
+import { requireRole } from '../middleware/auth.js';
+import { logger } from '../middleware/logger.js';
 
 const router = express.Router();
 
+// Validation middleware for training records
+const validateTrainingRecord = [
+  body('employee_id').isInt().withMessage('Employee ID must be an integer'),
+  body('training_topic').isString().trim().notEmpty().withMessage('Training topic is required'),
+  body('training_type').isString().trim().notEmpty().withMessage('Training type is required'),
+  body('training_date').isISO8601().toDate().withMessage('Invalid training date'),
+  body('duration_hours').isFloat({ gt: 0 }).withMessage('Duration must be a positive number'),
+  body('completion_status').isIn(['completed', 'in_progress', 'pending']).withMessage('Invalid completion status'),
+];
+
 // Temperature Monitoring Routes
-router.get('/temperature-logs', async (req, res) => {
+router.get('/temperature-logs', requireRole(['admin', 'manager']), async (req, res) => {
   try {
     const { equipment_id, start_date, end_date, limit = 100 } = req.query;
 
@@ -45,12 +58,12 @@ router.get('/temperature-logs', async (req, res) => {
     const result = await database.query(query, params);
     res.json(result.rows);
   } catch (error) {
-    console.error('Error fetching temperature logs:', error);
+    logger.error('Error fetching temperature logs:', error);
     res.status(500).json({ error: 'Failed to fetch temperature logs' });
   }
 });
 
-router.post('/temperature-logs', async (req, res) => {
+router.post('/temperature-logs', requireRole(['admin', 'manager', 'employee']), async (req, res) => {
   try {
     const {
       equipment_id,
@@ -96,13 +109,13 @@ router.post('/temperature-logs', async (req, res) => {
 
     res.status(201).json(result.rows[0]);
   } catch (error) {
-    console.error('Error creating temperature log:', error);
+    logger.error('Error creating temperature log:', error);
     res.status(500).json({ error: 'Failed to create temperature log' });
   }
 });
 
 // Equipment Routes
-router.get('/equipment', async (req, res) => {
+router.get('/equipment', requireRole(['admin', 'manager']), async (req, res) => {
   try {
     const query = `
       SELECT * FROM equipment
@@ -112,12 +125,12 @@ router.get('/equipment', async (req, res) => {
     const result = await database.query(query);
     res.json(result.rows);
   } catch (error) {
-    console.error('Error fetching equipment:', error);
+    logger.error('Error fetching equipment:', error);
     res.status(500).json({ error: 'Failed to fetch equipment' });
   }
 });
 
-router.post('/equipment', async (req, res) => {
+router.post('/equipment', requireRole(['admin', 'manager']), async (req, res) => {
   try {
     const {
       equipment_name,
@@ -146,13 +159,13 @@ router.post('/equipment', async (req, res) => {
 
     res.status(201).json(result.rows[0]);
   } catch (error) {
-    console.error('Error creating equipment:', error);
+    logger.error('Error creating equipment:', error);
     res.status(500).json({ error: 'Failed to create equipment' });
   }
 });
 
 // Sanitation Logs Routes
-router.get('/sanitation-logs', async (req, res) => {
+router.get('/sanitation-logs', requireRole(['admin', 'manager']), async (req, res) => {
   try {
     const { start_date, end_date, limit = 100 } = req.query;
 
@@ -185,12 +198,12 @@ router.get('/sanitation-logs', async (req, res) => {
     const result = await database.query(query, params);
     res.json(result.rows);
   } catch (error) {
-    console.error('Error fetching sanitation logs:', error);
+    logger.error('Error fetching sanitation logs:', error);
     res.status(500).json({ error: 'Failed to fetch sanitation logs' });
   }
 });
 
-router.post('/sanitation-logs', async (req, res) => {
+router.post('/sanitation-logs', requireRole(['admin', 'manager', 'employee']), async (req, res) => {
   try {
     const {
       area_equipment,
@@ -223,13 +236,13 @@ router.post('/sanitation-logs', async (req, res) => {
 
     res.status(201).json(result.rows[0]);
   } catch (error) {
-    console.error('Error creating sanitation log:', error);
+    logger.error('Error creating sanitation log:', error);
     res.status(500).json({ error: 'Failed to create sanitation log' });
   }
 });
 
 // HACCP Plans Routes
-router.get('/haccp-plans', async (req, res) => {
+router.get('/haccp-plans', requireRole(['admin', 'manager']), async (req, res) => {
   try {
     const query = `
       SELECT hp.*,
@@ -243,12 +256,12 @@ router.get('/haccp-plans', async (req, res) => {
     const result = await database.query(query);
     res.json(result.rows);
   } catch (error) {
-    console.error('Error fetching HACCP plans:', error);
+    logger.error('Error fetching HACCP plans:', error);
     res.status(500).json({ error: 'Failed to fetch HACCP plans' });
   }
 });
 
-router.get('/haccp-plans/:id/ccps', async (req, res) => {
+router.get('/haccp-plans/:id/ccps', requireRole(['admin', 'manager']), async (req, res) => {
   try {
     const { id } = req.params;
     const query = `
@@ -259,13 +272,13 @@ router.get('/haccp-plans/:id/ccps', async (req, res) => {
     const result = await database.query(query, [id]);
     res.json(result.rows);
   } catch (error) {
-    console.error('Error fetching CCPs:', error);
+    logger.error('Error fetching CCPs:', error);
     res.status(500).json({ error: 'Failed to fetch critical control points' });
   }
 });
 
 // Corrective Actions Routes
-router.get('/corrective-actions', async (req, res) => {
+router.get('/corrective-actions', requireRole(['admin', 'manager']), async (req, res) => {
   try {
     const { status, priority } = req.query;
 
@@ -299,12 +312,12 @@ router.get('/corrective-actions', async (req, res) => {
     const result = await database.query(query, params);
     res.json(result.rows);
   } catch (error) {
-    console.error('Error fetching corrective actions:', error);
+    logger.error('Error fetching corrective actions:', error);
     res.status(500).json({ error: 'Failed to fetch corrective actions' });
   }
 });
 
-router.post('/corrective-actions', async (req, res) => {
+router.post('/corrective-actions', requireRole(['admin', 'manager', 'employee']), async (req, res) => {
   try {
     const {
       violation_type,
@@ -338,12 +351,12 @@ router.post('/corrective-actions', async (req, res) => {
 
     res.status(201).json(result.rows[0]);
   } catch (error) {
-    console.error('Error creating corrective action:', error);
+    logger.error('Error creating corrective action:', error);
     res.status(500).json({ error: 'Failed to create corrective action' });
   }
 });
 
-router.put('/corrective-actions/:id', async (req, res) => {
+router.put('/corrective-actions/:id', requireRole(['admin', 'manager']), async (req, res) => {
   try {
     const { id } = req.params;
     const {
@@ -373,13 +386,13 @@ router.put('/corrective-actions/:id', async (req, res) => {
 
     res.json(result.rows[0]);
   } catch (error) {
-    console.error('Error updating corrective action:', error);
+    logger.error('Error updating corrective action:', error);
     res.status(500).json({ error: 'Failed to update corrective action' });
   }
 });
 
 // Training Records Routes
-router.get('/training-records', async (req, res) => {
+router.get('/training-records', requireRole(['admin', 'manager']), async (req, res) => {
   try {
     const { employee_id } = req.query;
 
@@ -403,12 +416,17 @@ router.get('/training-records', async (req, res) => {
     const result = await database.query(query, params);
     res.json(result.rows);
   } catch (error) {
-    console.error('Error fetching training records:', error);
+    logger.error('Error fetching training records:', error);
     res.status(500).json({ error: 'Failed to fetch training records' });
   }
 });
 
-router.post('/training-records', async (req, res) => {
+router.post('/training-records', requireRole(['admin', 'manager']), validateTrainingRecord, async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
+  }
+
   try {
     const {
       employee_id,
@@ -443,13 +461,78 @@ router.post('/training-records', async (req, res) => {
 
     res.status(201).json(result.rows[0]);
   } catch (error) {
-    console.error('Error creating training record:', error);
+    logger.error('Error creating training record:', error);
     res.status(500).json({ error: 'Failed to create training record' });
   }
 });
 
+router.put('/training-records/:id', requireRole(['admin', 'manager']), validateTrainingRecord, async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
+  }
+
+  try {
+    const { id } = req.params;
+    const {
+      employee_id,
+      training_topic,
+      training_type,
+      training_date,
+      trainer,
+      duration_hours,
+      completion_status,
+      test_score,
+      certification_earned,
+      expiration_date,
+      refresher_required,
+      refresher_date,
+      notes
+    } = req.body;
+
+    const query = `
+      UPDATE training_records
+      SET employee_id = $1, training_topic = $2, training_type = $3, training_date = $4,
+          trainer = $5, duration_hours = $6, completion_status = $7, test_score = $8,
+          certification_earned = $9, expiration_date = $10, refresher_required = $11,
+          refresher_date = $12, notes = $13, updated_at = CURRENT_TIMESTAMP
+      WHERE id = $14
+      RETURNING *
+    `;
+
+    const result = await database.query(query, [
+      employee_id, training_topic, training_type, training_date, trainer,
+      duration_hours, completion_status, test_score, certification_earned,
+      expiration_date, refresher_required, refresher_date, notes, id
+    ]);
+
+    res.json(result.rows[0]);
+  } catch (error) {
+    logger.error('Error updating training record:', error);
+    res.status(500).json({ error: 'Failed to update training record' });
+  }
+});
+
+router.delete('/training-records/:id', requireRole(['admin', 'manager']), async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const query = `
+      DELETE FROM training_records
+      WHERE id = $1
+    `;
+
+    await database.query(query, [id]);
+
+    res.status(204).send();
+  } catch (error) {
+    logger.error('Error deleting training record:', error);
+    res.status(500).json({ error: 'Failed to delete training record' });
+  }
+});
+
 // Suppliers and Verification Routes
-router.get('/suppliers', async (req, res) => {
+router.get('/suppliers', requireRole(['admin', 'manager']), async (req, res) => {
   try {
     const query = `
       SELECT * FROM suppliers
@@ -458,18 +541,18 @@ router.get('/suppliers', async (req, res) => {
     const result = await database.query(query);
     res.json(result.rows);
   } catch (error) {
-    console.error('Error fetching suppliers:', error);
+    logger.error('Error fetching suppliers:', error);
     res.status(500).json({ error: 'Failed to fetch suppliers' });
   }
 });
 
-router.get('/supplier-verifications', async (req, res) => {
+router.get('/supplier-verifications', requireRole(['admin', 'manager']), async (req, res) => {
   try {
     const { supplier_id } = req.query;
 
     let query = `
       SELECT sv.*, s.supplier_name,
-             u.first_name || ' ' || u.last_name as verified_by_name
+             u1.first_name || ' ' || u1.last_name as verified_by_name
       FROM supplier_verifications sv
       LEFT JOIN suppliers s ON sv.supplier_id = s.id
       LEFT JOIN users u ON sv.verified_by = u.id
@@ -489,13 +572,13 @@ router.get('/supplier-verifications', async (req, res) => {
     const result = await database.query(query, params);
     res.json(result.rows);
   } catch (error) {
-    console.error('Error fetching supplier verifications:', error);
+    logger.error('Error fetching supplier verifications:', error);
     res.status(500).json({ error: 'Failed to fetch supplier verifications' });
   }
 });
 
 // Notifications and Alerts
-router.get('/notifications', async (req, res) => {
+router.get('/notifications', requireRole(['admin', 'manager', 'employee']), async (req, res) => {
   try {
     const recipient_id = req.user.id;
     const { read_status, limit = 50 } = req.query;
@@ -519,12 +602,12 @@ router.get('/notifications', async (req, res) => {
     const result = await database.query(query, params);
     res.json(result.rows);
   } catch (error) {
-    console.error('Error fetching notifications:', error);
+    logger.error('Error fetching notifications:', error);
     res.status(500).json({ error: 'Failed to fetch notifications' });
   }
 });
 
-router.put('/notifications/:id/mark-read', async (req, res) => {
+router.put('/notifications/:id/mark-read', requireRole(['admin', 'manager', 'employee']), async (req, res) => {
   try {
     const { id } = req.params;
     const recipient_id = req.user.id;
@@ -539,13 +622,13 @@ router.put('/notifications/:id/mark-read', async (req, res) => {
     const result = await database.query(query, [id, recipient_id]);
     res.json(result.rows[0]);
   } catch (error) {
-    console.error('Error marking notification as read:', error);
+    logger.error('Error marking notification as read:', error);
     res.status(500).json({ error: 'Failed to mark notification as read' });
   }
 });
 
 // Dashboard Summary
-router.get('/dashboard-summary', async (req, res) => {
+router.get('/dashboard-summary', requireRole(['admin', 'manager']), async (req, res) => {
   try {
     const today = new Date().toISOString().split('T')[0];
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
@@ -593,7 +676,7 @@ router.get('/dashboard-summary', async (req, res) => {
       violations: violationsResult.rows[0]
     });
   } catch (error) {
-    console.error('Error fetching dashboard summary:', error);
+    logger.error('Error fetching dashboard summary:', error);
     res.status(500).json({ error: 'Failed to fetch dashboard summary' });
   }
 });
@@ -620,7 +703,7 @@ async function createAutomaticCorrectiveAction(violationType, ccpId, description
       priority, relatedType, relatedId
     ]);
   } catch (error) {
-    console.error('Error creating automatic corrective action:', error);
+    logger.error('Error creating automatic corrective action:', error);
   }
 }
 
